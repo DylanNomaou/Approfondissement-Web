@@ -251,7 +251,7 @@
         </h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <form method="post" action="{% url 'create_role' %}" class="admin-dashboard__form">
+      <form method="post" action="{% url 'create_role' %}" class="admin-dashboard__form" novalidate>
         {% csrf_token %}
         <div class="modal-body">
           <div class="form-section">
@@ -260,7 +260,7 @@
               <div class="col-md-6">
                 <div class="mb-3">
                   <label for="name" class="form-label">Titre du rôle *</label>
-                  <input type="text" name="name" id="name" class="form-control" required
+                  <input type="text" name="name" id="name" class="form-control"
                     placeholder="Ex: Manager, Chef de cuisine, Serveur...">
                   <div class="form-text">Saisissez un nom personnalisé pour ce rôle</div>
                 </div>
