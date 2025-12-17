@@ -3,7 +3,7 @@ import json
 from datetime import date
 from django.shortcuts import render,redirect,get_object_or_404
 from django.contrib.auth import login
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.db.models import Q
 from django.core.exceptions import PermissionDenied,ValidationError
 from django.contrib import messages
@@ -546,8 +546,7 @@ def apply_inventory_filters(inventory_queryset, cleaned_data):
 def manage_user_role(request, user_id):
     """Modifier le rôle d'un utilisateur"""
     if not request.user.has_permission('can_manage_users'):
-        messages.error(request, "Permission refusée")
-        return redirect('no_access')
+        return render(request, 'restoplus/403.html', status=403)
     try:
         user = User.objects.get(id=user_id)
     except User.DoesNotExist:
@@ -572,8 +571,7 @@ def manage_user_role(request, user_id):
 def create_role(request):
     """Créer une nouveau rôle"""
     if not request.user.has_permission('can_manage_users'):
-        messages.error(request,"Permission refusée")
-        return redirect('no_access')
+        return render(request, 'restoplus/403.html', status=403)
 
     if request.method == 'POST':
         name = request.POST.get('name')
@@ -584,6 +582,10 @@ def create_role(request):
         can_view_reports = request.POST.get('can_view_reports') == 'on'
         can_distribute_tasks = request.POST.get('can_distribute_tasks') == 'on'
         can_manage_schedules = request.POST.get('can_manage_schedules') == 'on'
+
+        if not name:
+            messages.error(request, "Le titre du rôle est obligatoire.")
+            return redirect('admin_dashboard')
 
         if Role.objects.filter(name=name).exists():
             messages.error(request, f"Erreur : Le rôle '{name}' existe déjà !")
@@ -824,6 +826,19 @@ def add_employee(request):
     return render(request, 'restoplus/add_employee.html',
                   {'form': form,
                    'roles': roles})
+
+def check_username_ajax(request):
+    username = request.GET.get('username', '').strip()
+
+    if not username:
+        return JsonResponse({'available': True})
+
+    exists = User.objects.filter(username=username).exists()
+
+    return JsonResponse({
+        'available': not exists,
+        'message': 'Ce nom d\'utilisateur est déjà pris.' if exists else 'Nom d\'utilisateur disponible.'
+    })
 
 @login_required
 def edit_employee(request, employe_id):
@@ -1431,6 +1446,7 @@ def delete_ticket(request, ticket_id):
             return redirect('tickets_list')
     return render(request, 'restoplus/delete_ticket.html', {'ticket': ticket})
 
+
 @login_required
 def all_tickets(request):
     """Vue pour les admins - voir TOUS les tickets"""
@@ -1520,22 +1536,22 @@ def password_reset_request(request):
             user_exists = True
         except User.DoesNotExist:
             # Pour des raisons de sécurité, on ne révèle pas si l'email existe ou non
-            messages.info(request, 
+            messages.info(request,
                 "📧 Si cette adresse email est enregistrée dans notre système, "
                 "vous recevrez un code de réinitialisation dans quelques minutes.")
             return render(request, 'registration/password_reset_request.html')
-        
+
         # Vérifier le rate limiting (max 1 code par minute)
         if PasswordResetCode.has_recent_code(email, minutes=1):
-            messages.warning(request, 
+            messages.warning(request,
                 "⏱️ Un code de réinitialisation a déjà été envoyé récemment. "
                 "Veuillez attendre 1 minute avant de demander un nouveau code.")
             return render(request, 'registration/password_reset_request.html')
-        
+
         # Nettoyer les anciens codes et créer un nouveau
         try:
             reset_code = PasswordResetCode.create_for_email(email)
-            
+
             # Envoyer l'email avec le code
             subject = "🔑 Code de réinitialisation - RestoPLus"
             message = f"""
@@ -1551,7 +1567,7 @@ Si vous n'avez pas demandé cette réinitialisation, ignorez simplement ce messa
 
 L'équipe RestoPLus
             """
-            
+
             send_mail(
                 subject=subject,
                 message=message,
@@ -1559,23 +1575,23 @@ L'équipe RestoPLus
                 recipient_list=[email],
                 fail_silently=False,
             )
-            
-            messages.success(request, 
+
+            messages.success(request,
                 "📧 Un code de réinitialisation a été envoyé à votre adresse email. "
                 "Vérifiez votre boîte de réception et vos spam.")
-            
+
             # Rediriger vers la page de saisie du code avec l'email en session
             request.session['reset_email'] = email
             request.session['fake_reset'] = True  # Flag pour indiquer que c'est un faux reset
             request.session.save()
             return redirect('password_reset_verify')
-            
+
         except Exception as e:
-            messages.error(request, 
+            messages.error(request,
                 "❌ Une erreur s'est produite lors de l'envoi de l'email. "
                 "Veuillez réessayer plus tard.")
             return render(request, 'registration/password_reset_request.html')
-    
+
     return render(request, 'registration/password_reset_request.html')
 
 
@@ -1588,7 +1604,7 @@ def password_reset_verify(request):
     if not email:
         messages.error(request, "❌ Session expirée. Veuillez recommencer la procédure.")
         return redirect('password_reset_request')
-    
+
     if request.method == 'POST':
         code = request.POST.get('code', '').strip().upper()
 
@@ -1614,7 +1630,7 @@ def password_reset_verify(request):
 
         # Vérifier les tentatives
         if not reset_code.can_attempt():
-            messages.error(request, 
+            messages.error(request,
                 "❌ Trop de tentatives invalides. Veuillez demander un nouveau code.")
             return redirect('password_reset_request')
 
@@ -1623,7 +1639,7 @@ def password_reset_verify(request):
 
         # Valider le code (vérification redondante pour sécurité)
         if reset_code.code != code:
-            messages.error(request, "❌ Code incorrect. Tentatives restantes : " + 
+            messages.error(request, "❌ Code incorrect. Tentatives restantes : " +
                           str(5 - reset_code.attempts))
             return render(request, 'registration/password_reset_verify.html', {'email': email})
 
@@ -1644,7 +1660,7 @@ def password_reset_confirm(request):
     if not reset_code_id:
         messages.error(request, "❌ Session expirée. Veuillez recommencer la procédure.")
         return redirect('password_reset_request')
-    
+
     try:
         reset_code = PasswordResetCode.objects.get(id=reset_code_id)
         if not reset_code.is_valid():
@@ -1673,11 +1689,11 @@ def password_reset_confirm(request):
     except PasswordResetCode.DoesNotExist:
         messages.error(request, "❌ Code invalide. Veuillez recommencer la procédure.")
         return redirect('password_reset_request')
-    
+
     if request.method == 'POST':
         password1 = request.POST.get('password1', '')
         password2 = request.POST.get('password2', '')
-        
+
         # Validation du mot de passe
         if not password1 or not password2:
             messages.error(request, "Tous les champs sont obligatoires.")
@@ -1705,20 +1721,20 @@ def password_reset_confirm(request):
                 del request.session['reset_email']
             if 'reset_code_id' in request.session:
                 del request.session['reset_code_id']
-            
-            messages.success(request, 
+
+            messages.success(request,
                 "✅ Votre mot de passe a été mis à jour avec succès ! "
                 "Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.")
-            
+
             return redirect('login')
-            
+
         except User.DoesNotExist:
             messages.error(request, "Utilisateur introuvable. Veuillez recommencer la procédure.")
             return redirect('password_reset_request')
         except Exception as e:
             messages.error(request, "Une erreur s'est produite. Veuillez réessayer.")
             return render(request, 'registration/password_reset_confirm.html')
-    
+
     return render(request, 'registration/password_reset_confirm.html')
 
 

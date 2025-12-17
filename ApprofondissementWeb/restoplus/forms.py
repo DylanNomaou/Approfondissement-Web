@@ -35,7 +35,8 @@ class UserRegisterForm(forms.ModelForm):
         widgets = {
             "username": forms.TextInput(attrs={
                 "class": "form-control",
-                "placeholder": "Identifiant"
+                "placeholder": "Identifiant",
+                "id" : "username"
             }),
         }
     def clean_password_confirmation(self):
@@ -130,6 +131,7 @@ class AvailabilityForm(forms.Form):
                 msg = f"l'heure de fin doit être après l'heure de début."
                 self.add_error(f"{key}_end", msg)
         return cleaned_data
+
 
 class TaskForm(forms.ModelForm):
     DURATION_CHOICES = [
